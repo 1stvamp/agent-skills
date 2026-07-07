@@ -6,6 +6,18 @@ reference docs.
 
 ## Skills
 
+### render-markdown
+
+Renders markdown docs as styled, self-contained HTML pages in /tmp and opens
+them in your default browser. Say render-md or show-md with a path, or just
+"show me that report" for a doc the agent has just written.
+
+Conversion is GitHub-flavoured (tables, fenced code inside lists, task-list
+checkboxes, strikethrough) and done by a bundled script, so the output is
+identical every run. Also ships a `render-md` wrapper so you can call it from
+the terminal via the claude CLI (or with `-o`/`--offline` to skip the agent
+and just render and open).
+
 ### serena-onboard
 
 Sets up the [Serena](https://github.com/oraios/serena) MCP server in a repo

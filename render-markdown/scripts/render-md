@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# render-md: render markdown file(s) to styled HTML and open in the browser,
+# via the claude CLI and the render-markdown skill.
+#
+# usage: render-md [-o|--offline] FILE.md [FILE.md ...]
+#   -o, --offline  skip the claude CLI and run the bundled render script
+#                  directly (no agent, no tokens, just render and open)
+set -euo pipefail
+
+usage() {
+  echo "usage: render-md [-o|--offline] FILE.md [FILE.md ...]" >&2
+  exit 64
+}
+
+offline=0
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    -o|--offline) offline=1 ;;
+    -h|--help) usage ;;
+    *) args+=("$arg") ;;
+  esac
+done
+[ ${#args[@]} -ge 1 ] || usage
+
+# Resolve each argument to an absolute path (portable: python3 rather than
+# realpath -e, which macOS lacks). Fail early on missing files.
+resolve() {
+  python3 - "$1" <<'PY'
+import os, sys
+p = sys.argv[1]
+rp = os.path.realpath(p)
+if not os.path.isfile(rp):
+    sys.exit(f"render-md: no such file: {p}")
+print(rp)
+PY
+}
+
+files=()
+for f in "${args[@]}"; do
+  files+=("$(resolve "$f")")
+done
+
+if [ "$offline" -eq 1 ]; then
+  # Follow symlinks (this script is usually a symlink in ~/bin) to find the
+  # bundled renderer next to it.
+  self="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+  exec python3 "$(dirname "$self")/render_md.py" --open "${files[@]}"
+fi
+
+prompt="Use the render-markdown skill to render these markdown files as styled HTML and open them in my default browser:"
+for p in "${files[@]}"; do
+  prompt+=$'\n'"- $p"
+done
+
+exec claude -p "$prompt" \
+  --allowedTools "Skill" "Read" "Bash(python3:*)" "Bash(xdg-open:*)" "Bash(open:*)"
