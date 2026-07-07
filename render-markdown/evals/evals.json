@@ -1,0 +1,52 @@
+{
+  "skill_name": "render-markdown",
+  "evals": [
+    {
+      "id": 0,
+      "name": "explicit-file-rich-markdown",
+      "prompt": "can you render /home/wes/projects/agent-skills/render-markdown-workspace/fixtures/release-notes.md as html and open it in my browser?",
+      "expected_output": "A styled, self-contained HTML file in /tmp/render-md/ with the release notes content (table, code blocks, blockquote all converted), opened in the default browser.",
+      "files": [
+        "render-markdown-workspace/fixtures/release-notes.md"
+      ],
+      "assertions": [
+        "An HTML file was saved to the run's outputs directory",
+        "The HTML is self-contained: inline <style> block present, no external stylesheet or script references",
+        "No raw markdown syntax leaked into the rendered body (no literal '## ' headings or ``` fences in body text)",
+        "The run summary reports the rendered doc was opened in the user's browser",
+        "The source's table, fenced code blocks (including those nested inside the numbered list), blockquote and strikethrough are converted to <table>, <pre>, <blockquote> and <del> elements, without editing the source markdown"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "alias-vague-file-reference",
+      "prompt": "show-md the meeting notes in /home/wes/projects/agent-skills/render-markdown-workspace/fixtures/notes-dir",
+      "expected_output": "The agent finds meeting-notes.md (the only .md in the directory), renders it to styled HTML in /tmp/render-md/ and opens it.",
+      "files": [
+        "render-markdown-workspace/fixtures/notes-dir/meeting-notes.md"
+      ],
+      "assertions": [
+        "An HTML file was saved to the run's outputs directory",
+        "The HTML is self-contained: inline <style> block present, no external stylesheet or script references",
+        "No raw markdown syntax leaked into the rendered body (no literal '## ' headings or ``` fences in body text)",
+        "The run summary reports the rendered doc was opened in the user's browser",
+        "The rendered document is meeting-notes.md (HTML contains 'Platform sync, 3 July')",
+        "Task-list items (- [ ] / - [x]) render as real checkbox inputs, with the completed item checked"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "render-doc-just-created",
+      "prompt": "Write a short markdown cheatsheet of 5 useful git log commands to /tmp/git-log-cheatsheet.md, then show it to me in my browser.",
+      "expected_output": "The agent writes the cheatsheet markdown, then renders that just-created file (not some other doc) to styled HTML in /tmp/render-md/ and opens it.",
+      "files": [],
+      "assertions": [
+        "An HTML file was saved to the run's outputs directory",
+        "The HTML is self-contained: inline <style> block present, no external stylesheet or script references",
+        "No raw markdown syntax leaked into the rendered body (no literal '## ' headings or ``` fences in body text)",
+        "The run summary reports the rendered doc was opened in the user's browser",
+        "A markdown cheatsheet containing git log commands was created, and the rendered HTML matches that file's content"
+      ]
+    }
+  ]
+}
