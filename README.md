@@ -47,6 +47,17 @@ The GIF conversion is verified before sharing: sample frames are exported and
 checked visually, so you don't ship a recording that plays back at the wrong
 speed.
 
+### wezterm-project-tab
+
+Opens a new WezTerm tab in a project dir, names the tab, and starts Claude
+Code there (or resumes the last session with `--continue`), with Remote
+Control on and Serena's system prompt override.
+
+Projects resolve by path, by name under `~/projects/trigger` or `~/projects`,
+or via zoxide. The WezTerm CLI finds the running GUI without being inside it,
+so you can kick a tab off from a Remote Control session on your phone and then
+pick the new session up from the Claude app.
+
 ## Installing
 
 Copy a skill directory into `~/.claude/skills/` (or a project's

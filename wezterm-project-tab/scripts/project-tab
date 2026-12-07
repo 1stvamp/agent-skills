@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Open a WezTerm tab in a project dir, title it, and start or resume Claude Code
+# in it with Remote Control and the Serena system prompt.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: project-tab [--resume [SESSION_ID] | --fork SESSION_ID] [--title NAME] [--dry-run] <project>
+
+<project> is a path, a dir name under ~/projects/trigger or ~/projects, or a
+zoxide query.
+  --resume [ID]
+               continue the most recent Claude session in that dir, or resume
+               session ID; <project> must be the dir the session started in
+  --fork ID    resume session ID as a new forked session (the original carries
+               on unchanged); <project> must be the dir the session started in
+  --title      tab and Remote Control session name (default: dir basename)
+  --dry-run    resolve and print what would run, without opening a tab
+EOF
+}
+
+resume=0 session="" fork="" title="" dry=0 query=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --resume)
+      resume=1
+      if [[ "${2:-}" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+        session="$2"; shift
+      fi ;;
+    --fork) fork="${2:?--fork needs a session id}"; shift ;;
+    --title) title="${2:?--title needs a value}"; shift ;;
+    --dry-run) dry=1 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *) [[ -n "$query" ]] && { echo "only one project allowed" >&2; exit 2; }; query="$1" ;;
+  esac
+  shift
+done
+[[ -n "$query" ]] || { usage >&2; exit 2; }
+[[ $resume -eq 1 && -n "$fork" ]] && { echo "--resume and --fork are exclusive" >&2; exit 2; }
+
+resolve() {
+  local q="$1" hits=()
+  if [[ "$q" == */* || "$q" == ~* ]] && [[ -d "${q/#\~/$HOME}" ]]; then
+    realpath "${q/#\~/$HOME}"; return
+  fi
+  for base in "$HOME/projects/trigger" "$HOME/projects"; do
+    [[ -d "$base/$q" ]] && hits+=("$base/$q")
+  done
+  if [[ ${#hits[@]} -eq 1 ]]; then echo "${hits[0]}"; return; fi
+  if [[ ${#hits[@]} -gt 1 ]]; then
+    echo "ambiguous project '$q', pass a path:" >&2
+    printf '  %s\n' "${hits[@]}" >&2
+    return 1
+  fi
+  zoxide query -- "$q" 2>/dev/null || { echo "no project matching '$q'" >&2; return 1; }
+}
+
+dir=$(resolve "$query")
+title_given="$title"
+title="${title:-$(basename "$dir")}"
+
+if command -v wezterm >/dev/null; then
+  wez=(wezterm)
+else
+  wez=(flatpak run org.wezfurlong.wezterm)
+fi
+
+continue_flag=""
+# Claude Code keeps sessions under ~/.claude/projects/<cwd, non-alnum as '-'>.
+sessions="$HOME/.claude/projects/$(sed 's/[^a-zA-Z0-9]/-/g' <<<"$dir")"
+# --resume ID only finds sessions recorded under the current dir.
+check_session() {
+  [[ -f "$sessions/$1.jsonl" ]] && return
+  echo "session $1 not found for $dir" >&2
+  local found
+  found=$(compgen -G "$HOME/.claude/projects/*/$1.jsonl" || true)
+  [[ -n "$found" ]] && echo "it is recorded under $(dirname "$found"); pass the matching dir" >&2
+  exit 1
+}
+if [[ -n "$fork" ]]; then
+  check_session "$fork"
+  continue_flag=" --resume $(printf '%q' "$fork") --fork-session -n $(printf '%q' "$title")"
+elif [[ -n "$session" ]]; then
+  check_session "$session"
+  continue_flag=" --resume $(printf '%q' "$session")"
+  # Only rename the existing session when a title was asked for.
+  [[ -n "$title_given" ]] && continue_flag+=" -n $(printf '%q' "$title")"
+elif [[ $resume -eq 1 ]]; then
+  if compgen -G "$sessions/*.jsonl" >/dev/null; then
+    continue_flag=" --continue"
+  else
+    echo "no previous session in $dir, starting a new one"
+  fi
+fi
+
+# Run via bash -ic rather than send-text: ble.sh drops input typed during
+# shell startup. exec bash leaves a shell in the dir after claude exits.
+cmd="claude --remote-control $(printf '%q' "$title")${continue_flag}"
+cmd+=' --system-prompt="$(serena prompts print-cc-system-prompt-override)"'
+cmd+="; exec bash"
+
+if [[ $dry -eq 1 ]]; then
+  echo "dir:   $dir"
+  echo "title: $title"
+  echo "cmd:   $cmd"
+  exit 0
+fi
+
+pane=$("${wez[@]}" cli spawn --cwd "$dir" -- bash -ic "$cmd")
+"${wez[@]}" cli set-tab-title --pane-id "$pane" "$title"
+if [[ -n "$fork" ]]; then how=", forking session $fork"
+elif [[ -n "$session" ]]; then how=", resuming session $session"
+elif [[ -n "$continue_flag" ]]; then how=", resuming last session"
+else how=""; fi
+echo "opened tab '$title' (pane $pane) in $dir$how"
